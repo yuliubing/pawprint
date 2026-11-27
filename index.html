@@ -1,0 +1,1131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+</head>
+<body style="margin:0">
+<title>Paw Print Studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap">
+<style>
+  /* Layout: tool rail on the left, a green cutting-mat workbench on the right where pictures float, drag and resize. */
+  :root {
+    --bg: #eceff2;
+    --panel: #ffffff;
+    --ink: #1d2430;
+    --muted: #5d6878;
+    --line: #d5dbe3;
+    --accent: #2f5bea;
+    --accent-ink: #ffffff;
+    --mat: #2d6150;
+    --mat-line: rgba(255,255,255,.10);
+    --mat-line-strong: rgba(255,255,255,.22);
+    --mat-ink: #d9efe6;
+    --frame: #ffffff;
+    --shadow: 0 10px 28px rgba(20, 35, 30, .28);
+    --danger: #c8372d;
+    --font-display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+    --font-body: "Nunito Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161b; --panel: #1b2128; --ink: #e8edf3; --muted: #9aa6b5; --line: #2c343e;
+      --accent: #7d9bff; --accent-ink: #0d1430;
+      --mat: #1d4136; --mat-line: rgba(255,255,255,.07); --mat-line-strong: rgba(255,255,255,.15); --mat-ink: #b9d9cc;
+      --frame: #2a323c; --shadow: 0 10px 28px rgba(0,0,0,.5); --danger: #ff7a6e;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161b; --panel: #1b2128; --ink: #e8edf3; --muted: #9aa6b5; --line: #2c343e;
+    --accent: #7d9bff; --accent-ink: #0d1430;
+    --mat: #1d4136; --mat-line: rgba(255,255,255,.07); --mat-line-strong: rgba(255,255,255,.15); --mat-ink: #b9d9cc;
+    --frame: #2a323c; --shadow: 0 10px 28px rgba(0,0,0,.5); --danger: #ff7a6e;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: var(--font-body); font-size: 15px; line-height: 1.45;
+  }
+  .wrap {
+    max-width: 1400px; margin: 0 auto;
+    padding-block: 20px 32px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; gap: 16px;
+  }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-family: var(--font-display); font-weight: 600; font-size: 1.9rem; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+  header p { margin: 0; color: var(--muted); }
+
+  .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 820px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+  .rail {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px; display: grid; gap: 18px;
+  }
+  .group { display: grid; gap: 8px; }
+  .label {
+    font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+    display: flex; justify-content: space-between; align-items: baseline;
+  }
+  .label output { font-variant-numeric: tabular-nums; text-transform: none; letter-spacing: 0; font-weight: 600; }
+
+  .btn {
+    font: inherit; font-weight: 700; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    border-radius: 10px; padding: 10px 14px;
+  }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .hint { font-size: .82rem; color: var(--muted); margin: 0; }
+
+  .paws { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .paw-btn {
+    border: 2px solid var(--line); background: var(--bg); border-radius: 10px; cursor: pointer;
+    padding: 6px 2px 4px; display: grid; justify-items: center; gap: 2px; color: var(--ink);
+    font: inherit; font-size: .64rem; font-weight: 700; min-width: 0;
+  }
+  .paw-btn span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bubble {
+    position: absolute; z-index: 2; pointer-events: none; transform: translate(-50%, -150%);
+    background: var(--panel); color: var(--ink); border: 2px solid var(--ink);
+    font-family: var(--font-display); font-weight: 600; font-size: 1rem; line-height: 1.2;
+    padding: 4px 10px; border-radius: 14px; white-space: nowrap;
+    animation: say 1.3s ease-out forwards;
+  }
+  @keyframes say {
+    0% { opacity: 0; transform: translate(-50%, -110%) scale(.7); }
+    15% { opacity: 1; transform: translate(-50%, -150%) scale(1); }
+    75% { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -190%); }
+  }
+  @media (prefers-reduced-motion: reduce) { .bubble { animation: none; } }
+  .paw-btn canvas { width: 34px; height: 34px; }
+  .paw-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--panel); }
+
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sw {
+    width: 30px; height: 30px; border-radius: 50%; cursor: pointer; padding: 0;
+    border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line);
+  }
+  .sw[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--accent); }
+  .custom {
+    position: relative; width: 30px; height: 30px; border-radius: 50%; overflow: hidden;
+    box-shadow: 0 0 0 1px var(--line);
+    background: conic-gradient(#f44, #fd4, #4d6, #4cf, #64f, #f4c, #f44);
+  }
+  .custom.on { box-shadow: 0 0 0 3px var(--accent); }
+  .custom input { position: absolute; inset: -6px; width: 44px; height: 44px; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .check { display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: .9rem; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+
+  .tilt-row { display: flex; gap: 8px; align-items: center; }
+  .btn.mini { padding: 4px 10px; font-size: 1rem; line-height: 1.2; flex: none; }
+  .combine-list { display: grid; gap: 4px; }
+  .combine-list label { display: flex; gap: 8px; align-items: center; font-size: .88rem; font-weight: 600; min-width: 0; }
+  .combine-list label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .combine-list input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { font: inherit; font-size: .82rem; font-weight: 700; padding: 7px 4px; border: 0; background: var(--panel); color: var(--muted); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+  /* Workbench */
+  .bench {
+    position: relative; overflow: hidden; border-radius: 14px;
+    height: clamp(440px, 74vh, 900px);
+    background-color: var(--mat);
+    background-image:
+      linear-gradient(var(--mat-line-strong) 1px, transparent 1px),
+      linear-gradient(90deg, var(--mat-line-strong) 1px, transparent 1px),
+      linear-gradient(var(--mat-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--mat-line) 1px, transparent 1px);
+    background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+    touch-action: none;
+  }
+  .bench.drop { outline: 3px dashed var(--mat-ink); outline-offset: -10px; }
+  .bench-meta {
+    position: absolute; left: 12px; bottom: 10px; color: var(--mat-ink);
+    font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; pointer-events: none;
+  }
+  .empty {
+    position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px;
+    color: var(--mat-ink); pointer-events: none; padding: 24px;
+  }
+  .empty strong { font-family: var(--font-display); font-size: 1.4rem; font-weight: 500; }
+
+  .pic {
+    position: absolute; background: var(--frame); border-radius: 8px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; user-select: none; -webkit-user-select: none;
+  }
+  .pic.selected { box-shadow: var(--shadow), 0 0 0 3px var(--accent); }
+  .pic-bar {
+    display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; height: 34px;
+    cursor: grab; touch-action: none; min-width: 0;
+  }
+  .pic-bar:active { cursor: grabbing; }
+  .pic-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; font-weight: 700; color: var(--muted); }
+  .pic-bar button {
+    flex: none; font: inherit; font-size: .75rem; font-weight: 700; cursor: pointer;
+    border: 0; border-radius: 6px; background: transparent; color: var(--ink); padding: 4px 7px;
+  }
+  .pic-bar button:hover { background: var(--bg); }
+  .pic-bar button.save { background: var(--accent); color: var(--accent-ink); }
+  .pic-bar button.del { color: var(--danger); }
+  .stage { position: relative; line-height: 0; border-radius: 0 0 8px 8px; overflow: hidden; }
+  .stage canvas { display: block; width: 100%; height: 100%; }
+  .stage .ghost { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+  .stage, .stage canvas, .bench { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  /* Resize handles: four corners on desktop (shown on hover / when selected), one big dot on touch. */
+  .grip {
+    position: absolute; width: 16px; height: 16px; border-radius: 4px;
+    background: var(--accent); border: 2px solid var(--frame); touch-action: none;
+    box-shadow: 0 1px 4px rgba(0,0,0,.35); z-index: 1;
+    opacity: 0; transition: opacity .15s;
+  }
+  .grip.nw { left: 4px; top: calc(var(--bar-h) + 4px); cursor: nwse-resize; }
+  .grip.ne { right: 4px; top: calc(var(--bar-h) + 4px); cursor: nesw-resize; }
+  .grip.sw { left: 4px; bottom: 4px; cursor: nesw-resize; }
+  .grip.se { right: 4px; bottom: 4px; cursor: nwse-resize; width: 22px; height: 22px; border-radius: 50%; opacity: .85; }
+  .pic:hover .grip, .pic.selected .grip, .pic.resizing .grip, .grip:focus-visible { opacity: 1; }
+  .pic.resizing .stage .ghost { cursor: inherit; }
+  .size-badge {
+    position: absolute; left: 50%; top: calc(var(--bar-h) + 50%); transform: translate(-50%, -50%);
+    background: var(--ink); color: var(--bg); font-size: .8rem; font-weight: 700; line-height: 1;
+    padding: 6px 10px; border-radius: 8px; font-variant-numeric: tabular-nums; pointer-events: none; z-index: 2;
+  }
+  @media (prefers-reduced-motion: reduce) { .grip { transition: none; } }
+  button, input, label, .rail { touch-action: manipulation; }
+  .tilt-opts { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .btn.straight { font-size: .82rem; padding: 6px 12px; }
+  .touch-only { display: none; }
+
+  /* Finger-sized controls on touch screens (iPad, phones). */
+  @media (pointer: coarse) {
+    .touch-only { display: block; }
+    .desk-only { display: none; }
+    .pic-bar { height: 48px; padding: 4px 4px 4px 12px; gap: 2px; }
+    .pic-bar button { min-height: 40px; min-width: 44px; padding: 6px 10px; font-size: .85rem; }
+    .grip.nw, .grip.ne, .grip.sw { display: none; }
+    .grip.se { width: 44px; height: 44px; opacity: 1; }
+    .sw, .custom { width: 44px; height: 44px; }
+    .custom input { inset: -4px; width: 52px; height: 52px; }
+    .btn.mini { min-width: 48px; min-height: 44px; }
+    .btn.straight { min-height: 44px; }
+    .seg button { min-height: 44px; }
+    .btn { min-height: 48px; }
+    .check { min-height: 44px; }
+    .check input { width: 22px; height: 22px; }
+    .combine-list label { min-height: 44px; }
+    .combine-list input { width: 22px; height: 22px; }
+    .paw-btn { min-height: 64px; }
+    input[type="range"] { height: 36px; }
+  }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(20px);
+    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-weight: 600;
+    opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 1000; max-width: calc(100% - 32px);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Paw Print Studio</h1>
+    <p>Stamp paw prints on your photos, then save the new picture.</p>
+  </header>
+
+  <div class="layout">
+    <aside class="rail">
+      <div class="group">
+        <div class="label"><span>Pictures</span><output id="count">0 of 5</output></div>
+        <button class="btn primary" id="uploadBtn" type="button">Upload pictures</button>
+        <input id="fileInput" class="sr" type="file" accept="image/*" multiple>
+        <p class="hint">Up to 5 at once. You can also drop image files onto the mat.</p>
+      </div>
+
+      <div class="group">
+        <div class="label"><span>Paw</span><output id="pawName">Dog</output></div>
+        <div class="paws" id="paws" role="group" aria-label="Choose an animal paw"></div>
+        <label class="check"><input id="sounds" type="checkbox" checked> Play animal sounds</label>
+      </div>
+
+      <div class="group">
+        <div class="label"><span>Color</span></div>
+        <div class="swatches" id="swatches" role="group" aria-label="Choose a color">
+          <label class="custom" id="customWrap" title="Pick any color">
+            <input id="customColor" type="color" value="#8a4fff" aria-label="Pick any color">
+          </label>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="label"><span>Size</span><output id="sizeOut">12%</output></div>
+        <input id="size" type="range" min="3" max="40" value="12" aria-label="Paw size, percent of picture">
+      </div>
+
+      <div class="group">
+        <div class="label"><span>Tilt</span><output id="angleOut">0°</output></div>
+        <div class="tilt-row">
+          <button class="btn mini" id="rotL" type="button" aria-label="Tilt 15 degrees left">↺</button>
+          <input id="angle" type="range" min="-180" max="180" step="5" value="0" aria-label="Paw tilt in degrees">
+          <button class="btn mini" id="rotR" type="button" aria-label="Tilt 15 degrees right">↻</button>
+        </div>
+        <div class="tilt-opts">
+          <label class="check"><input id="tilt" type="checkbox" checked> Add a little wiggle</label>
+          <button class="btn straight" id="rot0" type="button">Straight (0°)</button>
+        </div>
+        <p class="hint desk-only">Hold Shift and scroll over a picture to tilt.</p>
+      </div>
+
+      <div class="group">
+        <div class="label"><span>Combine</span><output id="combineCount">0 chosen</output></div>
+        <div class="combine-list" id="combineList"></div>
+        <div class="seg" role="group" aria-label="Background behind the pictures">
+          <button type="button" data-bg="#ffffff" aria-pressed="true">White</button>
+          <button type="button" data-bg="#1f1a17" aria-pressed="false">Black</button>
+          <button type="button" data-bg="" aria-pressed="false">Clear</button>
+        </div>
+        <button class="btn" id="combineBtn" type="button">Combine into one picture</button>
+        <p class="hint">Arrange the pictures on the mat first. They join exactly as placed, overlaps included. Use Split to take them apart again.</p>
+      </div>
+
+      <div class="group">
+        <div class="label"><span>How to</span></div>
+        <p class="hint desk-only">Click inside a picture to stamp a paw. Drag a picture by its top bar. To resize, drag any corner handle, hold Ctrl (⌘ on Mac) and scroll over it, or pinch on a trackpad. With a picture selected, the + and − keys resize it too. Use Undo or Save on each picture.</p>
+        <p class="hint touch-only">Touch a picture and slide to aim, then lift your finger to stamp. Slide off the picture to cancel. Drag a picture by its top bar. Pinch with two fingers or pull the blue dot to resize.</p>
+      </div>
+    </aside>
+
+    <main class="bench" id="bench" aria-label="Workbench">
+      <div class="empty" id="empty">
+        <strong>Your mat is empty</strong>
+        <span>Upload a picture to start stamping.</span>
+      </div>
+      <div class="bench-meta">Mat · 1 square = 20 px</div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const MAX_PICS = 5;
+  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const COARSE = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  const MAX_DIM = IOS ? 2048 : 3200; // longest side kept for the saved image; lower on iPad/iPhone to stay within Safari's canvas memory
+  const MIN_W = COARSE ? 280 : 120;  // smallest picture width, wide enough for the finger-sized buttons
+  const bench = document.getElementById('bench');
+  const empty = document.getElementById('empty');
+  const fileInput = document.getElementById('fileInput');
+  const uploadBtn = document.getElementById('uploadBtn');
+  const countOut = document.getElementById('count');
+  const toastEl = document.getElementById('toast');
+
+  let downloads = null;
+  try {
+    if (window.claude && typeof window.claude.use === 'function') {
+      window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
+    }
+  } catch (e) {}
+
+  /* ---------- Paw shapes (unit space, roughly -0.5..0.5) ---------- */
+  function ell(c, x, y, rx, ry, rot) { c.moveTo(x + rx * Math.cos(rot || 0), y + rx * Math.sin(rot || 0)); c.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2); }
+  const PAWS = {
+    dog: { name: 'Dog', draw(c) {
+      c.beginPath();
+      c.moveTo(0, -0.02);
+      c.bezierCurveTo(0.2, -0.04, 0.34, 0.2, 0.3, 0.32);
+      c.bezierCurveTo(0.27, 0.44, 0.12, 0.42, 0, 0.38);
+      c.bezierCurveTo(-0.12, 0.42, -0.27, 0.44, -0.3, 0.32);
+      c.bezierCurveTo(-0.34, 0.2, -0.2, -0.04, 0, -0.02);
+      const toes = [[-0.37, -0.07, -0.5], [-0.13, -0.3, -0.15], [0.13, -0.3, 0.15], [0.37, -0.07, 0.5]];
+      for (const [x, y, r] of toes) ell(c, x, y, 0.1, 0.14, r);
+      c.fill();
+      c.beginPath();
+      for (const [x, y, r] of toes) {
+        const dx = Math.sin(r), dy = -Math.cos(r);
+        ell(c, x + dx * 0.2, y + dy * 0.2, 0.03, 0.055, r);
+      }
+      c.fill();
+    }},
+    cat: { name: 'Cat', draw(c) {
+      c.beginPath();
+      ell(c, 0, 0.16, 0.28, 0.18, 0);
+      ell(c, -0.16, 0.29, 0.13, 0.12, 0);
+      ell(c, 0, 0.32, 0.14, 0.13, 0);
+      ell(c, 0.16, 0.29, 0.13, 0.12, 0);
+      for (const [x, y, r] of [[-0.35, -0.08, -0.35], [-0.12, -0.28, -0.1], [0.12, -0.28, 0.1], [0.35, -0.08, 0.35]]) ell(c, x, y, 0.095, 0.12, r);
+      c.fill();
+    }},
+    bear: { name: 'Bear', draw(c) {
+      c.beginPath();
+      c.moveTo(-0.38, 0.18);
+      c.bezierCurveTo(-0.4, 0.0, 0.4, 0.0, 0.38, 0.18);
+      c.bezierCurveTo(0.36, 0.44, -0.36, 0.44, -0.38, 0.18);
+      const angs = [-162, -126, -90, -54, -18];
+      for (const a of angs) { const t = a * Math.PI / 180; ell(c, Math.cos(t) * 0.42, 0.1 + Math.sin(t) * 0.36, 0.085, 0.1, t + Math.PI / 2); }
+      c.fill();
+      c.beginPath();
+      for (const a of angs) { const t = a * Math.PI / 180; ell(c, Math.cos(t) * 0.58, 0.1 + Math.sin(t) * 0.52, 0.025, 0.05, t + Math.PI / 2); }
+      c.fill();
+    }},
+    bird: { name: 'Bird', draw(c) {
+      c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = 0.075;
+      c.beginPath();
+      c.moveTo(0, 0.12); c.lineTo(0, -0.46);
+      c.moveTo(0, 0.12); c.quadraticCurveTo(-0.16, -0.08, -0.34, -0.3);
+      c.moveTo(0, 0.12); c.quadraticCurveTo(0.16, -0.08, 0.34, -0.3);
+      c.moveTo(0, 0.12); c.lineTo(0, 0.46);
+      c.stroke();
+      c.beginPath(); ell(c, 0, 0.12, 0.06, 0.06, 0); c.fill();
+    }},
+    rabbit: { name: 'Rabbit', draw(c) {
+      c.beginPath();
+      ell(c, 0, 0.16, 0.16, 0.3, 0);
+      for (const [x, y, r] of [[-0.21, -0.27, -0.35], [-0.075, -0.38, -0.1], [0.075, -0.38, 0.1], [0.21, -0.27, 0.35]]) ell(c, x, y, 0.065, 0.1, r);
+      c.fill();
+    }},
+    wolf: { name: 'Wolf', draw(c) { c.scale(0.82, 1.12); PAWS.dog.draw(c); } },
+    lion: { name: 'Lion', draw(c) { c.scale(1.12, 1.04); PAWS.cat.draw(c); } },
+    mouse: { name: 'Mouse', draw(c) {
+      c.beginPath();
+      ell(c, -0.07, 0.16, 0.07, 0.1, 0.3); ell(c, 0.07, 0.16, 0.07, 0.1, -0.3); ell(c, 0, 0.32, 0.08, 0.07, 0);
+      for (const a of [-165, -112, -68, -15]) { const t = a * Math.PI / 180; ell(c, Math.cos(t) * 0.36, 0.1 + Math.sin(t) * 0.4, 0.06, 0.09, t + Math.PI / 2); }
+      c.fill();
+      c.lineWidth = 0.035; c.lineCap = 'round'; c.beginPath();
+      for (const a of [-165, -112, -68, -15]) { const t = a * Math.PI / 180; c.moveTo(Math.cos(t) * 0.1, 0.12 + Math.sin(t) * 0.1); c.lineTo(Math.cos(t) * 0.3, 0.1 + Math.sin(t) * 0.33); }
+      c.stroke();
+    }},
+    raccoon: { name: 'Raccoon', draw(c) {
+      c.beginPath(); ell(c, 0, 0.2, 0.22, 0.2, 0); c.fill();
+      c.lineWidth = 0.1; c.lineCap = 'round'; c.beginPath();
+      const angs = [-165, -125, -90, -55, -15];
+      for (const a of angs) { const t = a * Math.PI / 180; c.moveTo(Math.cos(t) * 0.14, 0.15 + Math.sin(t) * 0.14); c.lineTo(Math.cos(t) * 0.42, 0.12 + Math.sin(t) * 0.48); }
+      c.stroke();
+      c.beginPath();
+      for (const a of angs) { const t = a * Math.PI / 180; ell(c, Math.cos(t) * 0.45, 0.12 + Math.sin(t) * 0.52, 0.065, 0.065, 0); }
+      c.fill();
+    }},
+    duck: { name: 'Duck', draw(c) {
+      c.beginPath();
+      c.moveTo(0, 0.38);
+      c.lineTo(-0.42, -0.26);
+      c.quadraticCurveTo(-0.2, -0.22, 0, -0.46);
+      c.quadraticCurveTo(0.2, -0.22, 0.42, -0.26);
+      c.closePath();
+      c.globalAlpha *= 0.55; c.fill(); c.globalAlpha /= 0.55;
+      c.lineWidth = 0.08; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath();
+      for (const [x, y] of [[-0.44, -0.28], [0, -0.48], [0.44, -0.28]]) { c.moveTo(0, 0.38); c.lineTo(x, y); }
+      c.stroke();
+    }},
+    frog: { name: 'Frog', draw(c) {
+      c.beginPath(); ell(c, 0, 0.28, 0.13, 0.11, 0); c.fill();
+      c.lineWidth = 0.055; c.lineCap = 'round'; c.beginPath();
+      const tips = [[-0.38, -0.22], [-0.13, -0.42], [0.13, -0.42], [0.38, -0.22]];
+      for (const [x, y] of tips) { c.moveTo(0, 0.24); c.quadraticCurveTo(x * 0.4, 0.05, x, y); }
+      c.stroke();
+      c.beginPath(); for (const [x, y] of tips) ell(c, x, y, 0.075, 0.075, 0); c.fill();
+    }},
+    horse: { name: 'Horse', draw(c) {
+      c.save();
+      c.beginPath(); c.ellipse(0, 0, 0.36, 0.42, 0, 0, Math.PI * 2); c.clip();
+      c.beginPath();
+      c.ellipse(0, 0, 0.36, 0.42, 0, 0, Math.PI * 2);
+      c.moveTo(-0.14, 0.5); c.lineTo(0, -0.02); c.lineTo(0.14, 0.5); c.closePath();
+      c.moveTo(0.22, 0); c.ellipse(0, 0.02, 0.22, 0.28, 0, 0, Math.PI * 2);
+      c.fill('evenodd');
+      c.beginPath(); c.moveTo(-0.07, 0.3); c.lineTo(0, 0.08); c.lineTo(0.07, 0.3); c.closePath(); c.fill();
+      c.restore();
+    }},
+    deer: { name: 'Deer', draw(c) {
+      c.beginPath();
+      for (const s of [-1, 1]) {
+        c.moveTo(s * 0.03, 0.4);
+        c.bezierCurveTo(s * 0.03, 0.0, s * 0.02, -0.3, s * 0.08, -0.46);
+        c.bezierCurveTo(s * 0.28, -0.2, s * 0.3, 0.25, s * 0.2, 0.4);
+        c.quadraticCurveTo(s * 0.1, 0.47, s * 0.03, 0.4);
+      }
+      c.fill();
+    }},
+    pig: { name: 'Pig', draw(c) {
+      c.save(); c.scale(1.3, 0.72); PAWS.deer.draw(c); c.restore();
+      c.beginPath(); ell(c, -0.3, 0.42, 0.06, 0.05, 0); ell(c, 0.3, 0.42, 0.06, 0.05, 0); c.fill();
+    }},
+    elephant: { name: 'Elephant', draw(c) {
+      c.beginPath(); ell(c, 0, 0.06, 0.4, 0.38, 0); c.fill();
+      c.beginPath();
+      for (const a of [-150, -115, -90, -65, -30]) { const t = a * Math.PI / 180; ell(c, Math.cos(t) * 0.42, 0.06 + Math.sin(t) * 0.4, 0.07, 0.05, t + Math.PI / 2); }
+      c.fill();
+    }},
+  };
+
+  /* ---------- Animal sounds (synthesized, no audio files) ---------- */
+  let actx = null, master = null;
+  const soundsOn = () => document.getElementById('sounds').checked;
+  function audio() {
+    try {
+      if (!actx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        actx = new AC();
+        master = actx.createGain(); master.gain.value = 0.7; master.connect(actx.destination);
+      }
+      if (actx.state !== 'running') actx.resume().catch(() => {});
+      return actx;
+    } catch (e) { return null; }
+  }
+  // iPad/iPhone Safari only lets sound start inside a touch: wake the audio on the first touch.
+  function unlockAudio() {
+    if (!soundsOn()) return;
+    const a = audio();
+    if (!a) return;
+    try { const s = a.createBufferSource(); s.buffer = a.createBuffer(1, 1, 22050); s.connect(a.destination); s.start(0); } catch (e) {}
+    document.removeEventListener('touchend', unlockAudio);
+  }
+  document.addEventListener('touchend', unlockAudio);
+  function ramp(param, pts, t, exp) {
+    param.setValueAtTime(pts[0][1], t + pts[0][0]);
+    for (const [dt, v] of pts.slice(1)) exp ? param.exponentialRampToValueAtTime(v, t + dt) : param.linearRampToValueAtTime(v, t + dt);
+  }
+  function envelope(a, t, dur, gain, attack, release) {
+    const g = a.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.setValueAtTime(gain, t + Math.max(attack, dur - release));
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    return g;
+  }
+  function addFilter(a, src, t, f) {
+    if (!f) return src;
+    const bq = a.createBiquadFilter(); bq.type = f.type; bq.Q.value = f.Q || 1;
+    ramp(bq.frequency, Array.isArray(f.freq) ? f.freq : [[0, f.freq]], t, true);
+    src.connect(bq); return bq;
+  }
+  function addTrem(a, src, t, dur, trem) {
+    if (!trem) return src;
+    const tg = a.createGain(); tg.gain.value = 1 - trem.depth / 2;
+    const lfo = a.createOscillator(); lfo.frequency.value = trem.rate;
+    const lg = a.createGain(); lg.gain.value = trem.depth / 2;
+    lfo.connect(lg).connect(tg.gain); lfo.start(t); lfo.stop(t + dur + 0.05);
+    src.connect(tg); return tg;
+  }
+  function voice(a, o) {
+    const t = a.currentTime + 0.01 + (o.at || 0), dur = o.dur;
+    const osc = a.createOscillator(); osc.type = o.type || 'sawtooth';
+    ramp(osc.frequency, o.f, t, true);
+    if (o.vib) {
+      const lfo = a.createOscillator(); lfo.frequency.value = o.vib.rate;
+      const lg = a.createGain(); lg.gain.value = o.vib.depth;
+      lfo.connect(lg).connect(osc.frequency); lfo.start(t); lfo.stop(t + dur + 0.05);
+    }
+    let node = addFilter(a, osc, t, o.filter);
+    node = addTrem(a, node, t, dur, o.trem);
+    const g = envelope(a, t, dur, o.gain || 0.3, o.attack || 0.01, o.release || 0.06);
+    node.connect(g).connect(master);
+    osc.start(t); osc.stop(t + dur + 0.05);
+  }
+  let noiseBuf = null;
+  function noise(a, o) {
+    const t = a.currentTime + 0.01 + (o.at || 0);
+    if (!noiseBuf) {
+      noiseBuf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = a.createBufferSource(); src.buffer = noiseBuf;
+    let node = addFilter(a, src, t, o.filter);
+    node = addTrem(a, node, t, o.dur, o.trem);
+    const g = envelope(a, t, o.dur, o.gain || 0.1, o.attack || 0.01, o.release || 0.05);
+    node.connect(g).connect(master);
+    src.start(t); src.stop(t + o.dur + 0.05);
+  }
+  const SOUNDS = {
+    dog: { say: 'Woof!', play(a) { for (const at of [0, 0.22]) { voice(a, { at, f: [[0, 330], [0.13, 170]], dur: 0.15, gain: 0.4, filter: { type: 'lowpass', freq: [[0, 1300], [0.13, 600]], Q: 2 } }); noise(a, { at, dur: 0.08, gain: 0.15, filter: { type: 'lowpass', freq: 1500 } }); } } },
+    wolf: { say: 'Awoo!', play(a) { voice(a, { type: 'triangle', f: [[0, 330], [0.35, 620], [1.1, 560], [1.5, 380]], dur: 1.5, gain: 0.3, vib: { rate: 5, depth: 8 }, attack: 0.15, release: 0.35, filter: { type: 'lowpass', freq: 1800 } }); } },
+    cat: { say: 'Meow!', play(a) { voice(a, { f: [[0, 520], [0.2, 760], [0.6, 520]], dur: 0.65, gain: 0.25, vib: { rate: 6, depth: 6 }, attack: 0.04, release: 0.15, filter: { type: 'bandpass', freq: [[0, 900], [0.25, 1800], [0.6, 800]], Q: 3 } }); } },
+    lion: { say: 'Roar!', play(a) { voice(a, { f: [[0, 140], [0.3, 170], [1.2, 90]], dur: 1.3, gain: 0.45, trem: { rate: 28, depth: 0.8 }, attack: 0.1, release: 0.4, filter: { type: 'lowpass', freq: [[0, 500], [0.3, 1100], [1.2, 350]] } }); noise(a, { dur: 1.2, gain: 0.2, attack: 0.1, release: 0.4, filter: { type: 'lowpass', freq: 700 } }); } },
+    bear: { say: 'Grrr!', play(a) { voice(a, { f: [[0, 85], [0.8, 70]], dur: 0.9, gain: 0.45, trem: { rate: 22, depth: 0.9 }, attack: 0.08, release: 0.25, filter: { type: 'lowpass', freq: 450 } }); noise(a, { dur: 0.8, gain: 0.12, filter: { type: 'lowpass', freq: 500 } }); } },
+    raccoon: { say: 'Chitter!', play(a) { for (let i = 0; i < 7; i++) voice(a, { at: i * 0.075, type: 'square', f: [[0, 1400], [0.045, 1900]], dur: 0.05, gain: 0.1, release: 0.02, filter: { type: 'bandpass', freq: 2000, Q: 2 } }); } },
+    rabbit: { say: 'Thump!', play(a) { for (const at of [0, 0.25]) voice(a, { at, type: 'sine', f: [[0, 110], [0.15, 45]], dur: 0.18, gain: 0.7, attack: 0.003, release: 0.1 }); } },
+    mouse: { say: 'Squeak!', play(a) { for (const at of [0, 0.18]) voice(a, { at, type: 'sine', f: [[0, 3600], [0.06, 4300], [0.12, 3800]], dur: 0.12, gain: 0.15, release: 0.03 }); } },
+    bird: { say: 'Tweet!', play(a) { for (const at of [0, 0.12, 0.24]) voice(a, { at, type: 'sine', f: [[0, 2600], [0.07, 4200]], dur: 0.08, gain: 0.22, attack: 0.005, release: 0.02 }); } },
+    duck: { say: 'Quack!', play(a) { for (const at of [0, 0.26]) voice(a, { at, f: [[0, 380], [0.17, 320]], dur: 0.18, gain: 0.35, filter: { type: 'bandpass', freq: [[0, 1300], [0.17, 1000]], Q: 6 } }); } },
+    frog: { say: 'Ribbit!', play(a) { voice(a, { type: 'square', f: [[0, 190], [0.22, 170]], dur: 0.22, gain: 0.25, trem: { rate: 30, depth: 1 }, filter: { type: 'lowpass', freq: 900 } }); voice(a, { at: 0.3, type: 'square', f: [[0, 230], [0.22, 200]], dur: 0.22, gain: 0.25, trem: { rate: 30, depth: 1 }, filter: { type: 'lowpass', freq: 900 } }); } },
+    horse: { say: 'Neigh!', play(a) { voice(a, { f: [[0, 700], [0.15, 950], [0.9, 520], [1.2, 380]], dur: 1.2, gain: 0.25, vib: { rate: 14, depth: 70 }, attack: 0.05, release: 0.3, filter: { type: 'bandpass', freq: 1400, Q: 2 } }); } },
+    deer: { say: 'Maa!', play(a) { voice(a, { f: [[0, 480], [0.45, 420]], dur: 0.45, gain: 0.25, vib: { rate: 9, depth: 25 }, attack: 0.03, release: 0.12, filter: { type: 'bandpass', freq: [[0, 1100], [0.45, 900]], Q: 3 } }); } },
+    pig: { say: 'Oink!', play(a) { for (const at of [0, 0.32]) { voice(a, { at, f: [[0, 170], [0.08, 230], [0.22, 130]], dur: 0.24, gain: 0.4, filter: { type: 'lowpass', freq: 800, Q: 4 } }); noise(a, { at, dur: 0.2, gain: 0.1, filter: { type: 'lowpass', freq: 900 } }); } } },
+    elephant: { say: 'Toot!', play(a) { voice(a, { f: [[0, 420], [0.2, 720], [1.0, 650], [1.3, 500]], dur: 1.3, gain: 0.3, vib: { rate: 7, depth: 20 }, attack: 0.08, release: 0.3, filter: { type: 'bandpass', freq: [[0, 1500], [0.3, 2500]], Q: 1.5 } }); } },
+  };
+
+  function speak(p, type, nx, ny) {
+    const s = SOUNDS[type];
+    if (!s) return;
+    if (soundsOn()) { const a = audio(); if (a) { try { s.play(a); } catch (e) {} } }
+    const b = document.createElement('div');
+    b.className = 'bubble'; b.textContent = s.say;
+    b.style.left = (nx * 100) + '%';
+    b.style.top = (BAR_H + ny * p.dispW * p.h / p.w) + 'px';
+    p.el.append(b);
+    setTimeout(() => b.remove(), 1300);
+  }
+
+  function drawPaw(ctx, type, x, y, size, rot, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(size, size);
+    ctx.fillStyle = color; ctx.strokeStyle = color;
+    PAWS[type].draw(ctx);
+    ctx.restore();
+  }
+
+  /* ---------- Tool state ---------- */
+  const COLORS = [['#1f1a17', 'Ink black'], ['#7a4a2b', 'Muddy brown'], ['#e2366b', 'Pink'], ['#f0a020', 'Gold'], ['#2f9e5b', 'Green'], ['#2f5bea', 'Blue'], ['#ffffff', 'White']];
+  const tool = { paw: 'dog', color: COLORS[0][0], size: 12, tilt: true, angle: 0 };
+
+  const pawsEl = document.getElementById('paws');
+  const pawButtons = {};
+  for (const key of Object.keys(PAWS)) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'paw-btn'; b.setAttribute('aria-pressed', key === tool.paw);
+    const cv = document.createElement('canvas'); cv.width = 68; cv.height = 68;
+    const lab = document.createElement('span'); lab.textContent = PAWS[key].name;
+    b.append(cv, lab);
+    b.addEventListener('click', () => { tool.paw = key; refreshTool(); });
+    pawsEl.append(b);
+    pawButtons[key] = { b, cv };
+  }
+
+  const swatchesEl = document.getElementById('swatches');
+  const customWrap = document.getElementById('customWrap');
+  const customColor = document.getElementById('customColor');
+  const swatchBtns = [];
+  for (const [hex, name] of COLORS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sw'; b.style.background = hex; b.title = name; b.setAttribute('aria-label', name);
+    b.addEventListener('click', () => { tool.color = hex; refreshTool(); });
+    swatchesEl.insertBefore(b, customWrap);
+    swatchBtns.push([b, hex]);
+  }
+  customColor.addEventListener('input', () => { tool.color = customColor.value; refreshTool(); });
+
+  const sizeIn = document.getElementById('size');
+  const sizeOut = document.getElementById('sizeOut');
+  sizeIn.addEventListener('input', () => { tool.size = +sizeIn.value; refreshTool(); });
+  document.getElementById('tilt').addEventListener('change', e => { tool.tilt = e.target.checked; });
+
+  const angleIn = document.getElementById('angle');
+  const angleOut = document.getElementById('angleOut');
+  function setAngle(deg) {
+    deg = ((Math.round(deg) + 180) % 360 + 360) % 360 - 180; // wrap to -180..179
+    tool.angle = deg; angleIn.value = deg; refreshTool();
+    if (hover) drawGhost(hover.p, hover.pt);
+  }
+  angleIn.addEventListener('input', () => setAngle(+angleIn.value));
+  angleIn.addEventListener('dblclick', () => setAngle(0));
+  angleOut.addEventListener('dblclick', () => setAngle(0));
+  document.getElementById('rotL').addEventListener('click', () => setAngle(tool.angle - 15));
+  document.getElementById('rotR').addEventListener('click', () => setAngle(tool.angle + 15));
+  document.getElementById('rot0').addEventListener('click', () => setAngle(0));
+  let hover = null;
+
+  function refreshTool() {
+    document.getElementById('pawName').textContent = PAWS[tool.paw].name;
+    sizeOut.textContent = tool.size + '%';
+    angleOut.textContent = tool.angle + '°';
+    const iconRot = tool.angle * Math.PI / 180;
+    const iconColor = tool.color.toLowerCase() === '#ffffff' ? '#9aa6b5' : tool.color;
+    for (const [key, { b, cv }] of Object.entries(pawButtons)) {
+      b.setAttribute('aria-pressed', key === tool.paw);
+      const c = cv.getContext('2d');
+      c.clearRect(0, 0, cv.width, cv.height);
+      drawPaw(c, key, 34, 34, 50, iconRot, iconColor);
+    }
+    let matched = false;
+    for (const [b, hex] of swatchBtns) { const on = hex === tool.color; matched ||= on; b.setAttribute('aria-pressed', on); }
+    customWrap.classList.toggle('on', !matched);
+  }
+
+  /* ---------- Pictures ---------- */
+  const pics = [];
+  let zTop = 1;
+  let selected = null;
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+
+  function updateCount() {
+    countOut.textContent = pics.length + ' of ' + MAX_PICS;
+    uploadBtn.disabled = pics.length >= MAX_PICS;
+    uploadBtn.textContent = pics.length >= MAX_PICS ? 'Limit reached (5)' : 'Upload pictures';
+    empty.hidden = pics.length > 0;
+    refreshCombine();
+  }
+
+  /* ---------- Combine ---------- */
+  const combineList = document.getElementById('combineList');
+  const combineBtn = document.getElementById('combineBtn');
+  const combineCount = document.getElementById('combineCount');
+  let combineBg = '#ffffff';
+  const unchecked = new WeakSet();
+
+  for (const b of document.querySelectorAll('.seg button')) {
+    b.addEventListener('click', () => {
+      combineBg = b.dataset.bg;
+      for (const o of document.querySelectorAll('.seg button')) o.setAttribute('aria-pressed', o === b);
+    });
+  }
+
+  function chosen() { return pics.filter(p => !unchecked.has(p)); }
+
+  function refreshCombine() {
+    combineList.textContent = '';
+    for (const p of pics) {
+      const lab = document.createElement('label');
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !unchecked.has(p);
+      cb.addEventListener('change', () => { cb.checked ? unchecked.delete(p) : unchecked.add(p); refreshCombine(); });
+      const t = document.createElement('span'); t.textContent = p.name;
+      lab.append(cb, t);
+      combineList.append(lab);
+    }
+    const n = chosen().length;
+    combineCount.textContent = n + ' chosen';
+    combineBtn.disabled = n < 2;
+    combineBtn.textContent = pics.length < 2 ? 'Add 2+ pictures to combine' : n < 2 ? 'Choose at least 2' : 'Combine ' + n + ' pictures';
+  }
+
+  combineBtn.addEventListener('click', () => {
+    const parts = chosen();
+    if (parts.length < 2) return;
+    // Picture areas (without the title bar) in mat coordinates.
+    const boxes = parts.map(p => ({ p, x: p.x, y: p.y + BAR_H, w: p.dispW, h: p.dispW * p.h / p.w, z: +p.el.style.zIndex || 0 }));
+    const minX = Math.min(...boxes.map(b => b.x)), minY = Math.min(...boxes.map(b => b.y));
+    const maxX = Math.max(...boxes.map(b => b.x + b.w)), maxY = Math.max(...boxes.map(b => b.y + b.h));
+    const bw = maxX - minX, bh = maxY - minY;
+    // Keep the sharpest picture near its own resolution, within the size cap.
+    let s = Math.max(...boxes.map(b => b.p.w / b.w));
+    s = Math.min(s, MAX_DIM / Math.max(bw, bh));
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(bw * s)); out.height = Math.max(1, Math.round(bh * s));
+    const c = out.getContext('2d');
+    if (combineBg) { c.fillStyle = combineBg; c.fillRect(0, 0, out.width, out.height); }
+    c.imageSmoothingQuality = 'high';
+    for (const b of boxes.sort((a, z) => a.z - z.z)) {
+      render(b.p);
+      c.drawImage(b.p.canvas, (b.x - minX) * s, (b.y - minY) * s, b.w * s, b.h * s);
+    }
+    for (const p of parts) { pics.splice(pics.indexOf(p), 1); p.el.remove(); }
+    const name = 'Combined (' + parts.length + ' pictures)';
+    addPicture(out, name, { parts, x: minX, y: minY - BAR_H, dispW: bw });
+    toast('Combined. Stamp across the whole picture, or press Split to undo.');
+  });
+
+  function split(p) {
+    const room = MAX_PICS - (pics.length - 1);
+    if (p.parts.length > room) { toast('Not enough room to split. Remove ' + (p.parts.length - room) + ' picture' + (p.parts.length - room > 1 ? 's' : '') + ' first.'); return; }
+    pics.splice(pics.indexOf(p), 1); p.el.remove();
+    p.canvas.width = p.canvas.height = 0;
+    for (const q of p.parts) { bench.append(q.el); pics.push(q); layout(q); unchecked.delete(q); }
+    if (selected === p) selected = null;
+    updateCount();
+    if (p.paws.length) toast('Split apart. Paw prints added after combining were removed.');
+  }
+
+  const BAR_H = COARSE ? 48 : 34;
+  function benchSize() { return { w: bench.clientWidth, h: bench.clientHeight }; }
+
+  function select(p) {
+    selected = p;
+    for (const q of pics) q.el.classList.toggle('selected', q === p);
+    p.el.style.zIndex = ++zTop;
+  }
+
+  function layout(p) {
+    const { w: bw, h: bh } = benchSize();
+    const ratio = p.h / p.w;
+    let maxW = Math.min(bw, (bh - BAR_H) / ratio);
+    p.dispW = Math.max(Math.min(MIN_W, maxW), Math.min(p.dispW, maxW));
+    const dispH = p.dispW * ratio + BAR_H;
+    p.x = Math.min(Math.max(0, p.x), Math.max(0, bw - p.dispW));
+    p.y = Math.min(Math.max(0, p.y), Math.max(0, bh - dispH));
+    p.el.style.left = p.x + 'px';
+    p.el.style.top = p.y + 'px';
+    p.el.style.width = p.dispW + 'px';
+    p.stage.style.height = (p.dispW * ratio) + 'px';
+    sizeGhost(p);
+  }
+
+  function sizeGhost(p) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(p.dispW * dpr), h = Math.round(p.dispW * p.h / p.w * dpr);
+    if (p.ghost.width !== w || p.ghost.height !== h) { p.ghost.width = w; p.ghost.height = h; }
+  }
+
+  function render(p) {
+    const c = p.ctx;
+    c.clearRect(0, 0, p.w, p.h);
+    c.drawImage(p.src, 0, 0, p.w, p.h);
+    const m = Math.min(p.w, p.h);
+    for (const s of p.paws) {
+      c.globalAlpha = 0.93;
+      drawPaw(c, s.type, s.nx * p.w, s.ny * p.h, s.size * m, s.rot, s.color);
+    }
+    c.globalAlpha = 1;
+  }
+
+  function addPicture(src, name, opts) {
+    opts = opts || {};
+    if (pics.length >= MAX_PICS) { toast('You can have up to 5 pictures. Remove one to add another.'); return; }
+    const nw = src.naturalWidth || src.width, nh = src.naturalHeight || src.height;
+    const k = Math.min(1, MAX_DIM / Math.max(nw, nh));
+    const p = { src, name, w: Math.round(nw * k), h: Math.round(nh * k), paws: [] };
+
+    const el = document.createElement('div'); el.className = 'pic';
+    const bar = document.createElement('div'); bar.className = 'pic-bar'; bar.title = 'Drag to move';
+    const nm = document.createElement('span'); nm.className = 'pic-name'; nm.textContent = name;
+    const undo = mkBtn('Undo', 'Remove the last paw print');
+    const clear = mkBtn('Clear', 'Remove all paw prints');
+    const save = mkBtn('Save', 'Download this picture with its paw prints'); save.classList.add('save');
+    const del = mkBtn('✕', 'Remove this picture'); del.classList.add('del'); del.setAttribute('aria-label', 'Remove picture');
+    bar.append(nm, undo, clear);
+    if (opts.parts) {
+      p.parts = opts.parts;
+      const sp = mkBtn('Split', 'Take this back apart into the original pictures');
+      sp.addEventListener('click', () => split(p));
+      bar.append(sp);
+    }
+    bar.append(save, del);
+    const stage = document.createElement('div'); stage.className = 'stage';
+    const canvas = document.createElement('canvas'); canvas.width = p.w; canvas.height = p.h;
+    const ghost = document.createElement('canvas'); ghost.className = 'ghost';
+    ghost.setAttribute('aria-label', 'Picture: click to stamp a paw print');
+    stage.append(canvas, ghost);
+    const grips = ['nw', 'ne', 'sw', 'se'].map(corner => {
+      const g = document.createElement('div'); g.className = 'grip ' + corner; g.dataset.corner = corner;
+      g.title = 'Drag to resize'; return g;
+    });
+    el.style.setProperty('--bar-h', BAR_H + 'px');
+    el.append(bar, stage, ...grips);
+    bench.append(el);
+
+    Object.assign(p, { el, stage, canvas, ghost, ctx: canvas.getContext('2d'), gctx: ghost.getContext('2d') });
+    const { w: bw, h: bh } = benchSize();
+    const n = pics.length;
+    p.dispW = Math.min(bw * (bw < 600 ? 0.8 : 0.42), 460);
+    p.x = 24 + n * 36; p.y = 20 + n * 30;
+    if (opts.dispW) { p.dispW = opts.dispW; p.x = opts.x; p.y = opts.y; }
+    pics.push(p);
+    layout(p); render(p); select(p); updateCount();
+
+    undo.addEventListener('click', () => { if (p.paws.pop()) render(p); else toast('No paw prints to undo.'); });
+    clear.addEventListener('click', () => { if (p.paws.length) { p.paws = []; render(p); toast('Paw prints cleared.'); } });
+    save.addEventListener('click', () => download(p));
+    del.addEventListener('click', () => {
+      pics.splice(pics.indexOf(p), 1); el.remove();
+      if (selected === p) selected = null;
+      freePic(p);
+      updateCount();
+    });
+
+    el.addEventListener('pointerdown', () => select(p));
+    wirePinch(p, el);
+    wireDrag(p, bar);
+    for (const g of grips) wireResize(p, g);
+    wireWheelResize(p, el);
+    wireStamp(p);
+    return p;
+  }
+
+  function mkBtn(text, title) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.title = title; return b;
+  }
+
+  // Safari frees canvas memory only when a canvas shrinks to nothing.
+  function freePic(p) {
+    p.canvas.width = p.canvas.height = 0;
+    p.ghost.width = p.ghost.height = 0;
+    for (const q of p.parts || []) freePic(q);
+  }
+
+  // Two-finger pinch on a picture resizes it.
+  function wirePinch(p, el) {
+    const touches = new Map();
+    let start = null;
+    const dist = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+    el.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch') return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) { p.pinching = true; start = { d: dist(), w: p.dispW }; drawGhost(p, null); }
+    }, true);
+    el.addEventListener('pointermove', e => {
+      if (!touches.has(e.pointerId)) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!start || touches.size < 2) return;
+      const cx = p.x + p.dispW / 2, cy = p.y + (p.dispW * p.h / p.w) / 2;
+      p.dispW = Math.max(MIN_W, start.w * dist() / start.d);
+      p.x = cx - p.dispW / 2; p.y = cy - (p.dispW * p.h / p.w) / 2; // grow from the middle
+      layout(p);
+    }, true);
+    const end = e => {
+      touches.delete(e.pointerId);
+      if (touches.size < 2) start = null;
+      if (touches.size === 0) p.pinching = false;
+    };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
+
+  function wireDrag(p, bar) {
+    let start = null;
+    bar.addEventListener('pointerdown', e => {
+      if (e.target.closest('button') || p.pinching) return;
+      start = { px: e.clientX, py: e.clientY, x: p.x, y: p.y };
+      bar.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    bar.addEventListener('pointermove', e => {
+      if (!start || p.pinching) return;
+      p.x = start.x + e.clientX - start.px; p.y = start.y + e.clientY - start.py;
+      layout(p);
+    });
+    const end = () => { start = null; };
+    bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+  }
+
+  // Shows the on-screen size while resizing.
+  function showSize(p) {
+    if (!p.badge) { p.badge = document.createElement('div'); p.badge.className = 'size-badge'; }
+    if (!p.badge.isConnected) p.el.append(p.badge);
+    p.badge.textContent = Math.round(p.dispW) + ' × ' + Math.round(p.dispW * p.h / p.w) + ' px';
+    clearTimeout(p.badgeT);
+    p.badgeT = setTimeout(() => p.badge.remove(), 900);
+  }
+
+  // Resize to a new width while keeping a fixed point (fx, fy as 0..1 of the picture) in place.
+  function resizeAround(p, newW, fx, fy) {
+    const ratio = p.h / p.w, oldH = p.dispW * ratio;
+    const ax = p.x + fx * p.dispW, ay = p.y + BAR_H + fy * oldH;
+    const { w: bw, h: bh } = benchSize();
+    newW = Math.max(Math.min(MIN_W, bw), Math.min(newW, bw, (bh - BAR_H) / ratio));
+    p.dispW = newW;
+    p.x = ax - fx * newW; p.y = ay - BAR_H - fy * newW * ratio;
+    layout(p); drawGhost(p, null); showSize(p);
+  }
+
+  // Corner handles: the opposite corner stays put; aspect ratio is always kept.
+  function wireResize(p, grip) {
+    const c = grip.dataset.corner;
+    const sx = c.includes('e') ? 1 : -1, sy = c.includes('s') ? 1 : -1;
+    let start = null;
+    grip.addEventListener('pointerdown', e => {
+      const h = p.dispW * p.h / p.w;
+      start = { px: e.clientX, py: e.clientY, w: p.dispW, left: p.x, right: p.x + p.dispW, top: p.y, bottom: p.y + BAR_H + h };
+      grip.setPointerCapture(e.pointerId);
+      p.el.classList.add('resizing'); p.el.style.cursor = getComputedStyle(grip).cursor;
+      e.preventDefault(); e.stopPropagation(); select(p);
+    });
+    grip.addEventListener('pointermove', e => {
+      if (!start) return;
+      const ratio = p.h / p.w;
+      const dx = sx * (e.clientX - start.px), dy = sy * (e.clientY - start.py) / ratio;
+      const d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+      const { w: bw, h: bh } = benchSize();
+      const maxW = Math.min(
+        sx > 0 ? bw - start.left : start.right,
+        (sy > 0 ? bh - start.top - BAR_H : start.bottom - BAR_H) / ratio);
+      const w = Math.max(Math.min(MIN_W, maxW), Math.min(maxW, start.w + d));
+      p.dispW = w;
+      p.x = sx > 0 ? start.left : start.right - w;
+      p.y = sy > 0 ? start.top : start.bottom - BAR_H - w * ratio;
+      layout(p); drawGhost(p, null); showSize(p);
+    });
+    const end = () => { start = null; p.el.classList.remove('resizing'); p.el.style.cursor = ''; };
+    grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+  }
+
+  // Ctrl/⌘ + scroll, or a trackpad pinch (which browsers report as Ctrl + scroll), zooms the picture around the pointer.
+  function wireWheelResize(p, el) {
+    el.addEventListener('wheel', e => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      select(p);
+      const r = p.stage.getBoundingClientRect();
+      const fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      const fy = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      resizeAround(p, p.dispW * Math.exp(-dy * 0.004), fx, fy);
+    }, { passive: false });
+  }
+
+  // + / − keys resize the selected picture.
+  document.addEventListener('keydown', e => {
+    if (!selected || !selected.el.isConnected || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    const k = e.key;
+    if (k === '+' || k === '=') { e.preventDefault(); resizeAround(selected, selected.dispW * 1.1, 0.5, 0.5); }
+    else if (k === '-' || k === '_') { e.preventDefault(); resizeAround(selected, selected.dispW / 1.1, 0.5, 0.5); }
+  });
+
+  function pointIn(p, e) {
+    const r = p.ghost.getBoundingClientRect();
+    const nx = (e.clientX - r.left) / r.width, ny = (e.clientY - r.top) / r.height;
+    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return null; // never outside the picture
+    return { nx, ny };
+  }
+
+  function drawGhost(p, pt) {
+    const g = p.gctx, W = p.ghost.width, H = p.ghost.height;
+    g.clearRect(0, 0, W, H);
+    if (!pt) return;
+    g.globalAlpha = 0.5;
+    drawPaw(g, tool.paw, pt.nx * W, pt.ny * H, tool.size / 100 * Math.min(W, H), tool.angle * Math.PI / 180, tool.color);
+    g.globalAlpha = 1;
+  }
+
+  function wireStamp(p) {
+    // Press, slide to aim (the preview follows), release inside the picture to stamp.
+    let down = null;
+    p.ghost.addEventListener('pointermove', e => {
+      if (p.pinching) return;
+      if (e.pointerType === 'touch' && down !== e.pointerId) return;
+      const pt = pointIn(p, e);
+      hover = pt ? { p, pt } : null;
+      drawGhost(p, pt);
+    });
+    p.ghost.addEventListener('pointerleave', () => { if (down === null) { hover = null; drawGhost(p, null); } });
+    p.ghost.addEventListener('pointercancel', () => { down = null; hover = null; drawGhost(p, null); });
+    p.ghost.addEventListener('wheel', e => {
+      if (!e.shiftKey) return;
+      e.preventDefault();
+      const d = (e.deltaY || e.deltaX) > 0 ? 5 : -5;
+      setAngle(tool.angle + d);
+    }, { passive: false });
+    p.ghost.addEventListener('pointerdown', e => {
+      if (p.pinching || down !== null) return;
+      down = e.pointerId;
+      try { p.ghost.setPointerCapture(e.pointerId); } catch (err) {}
+      const pt = pointIn(p, e);
+      hover = pt ? { p, pt } : null;
+      drawGhost(p, pt);
+    });
+    p.ghost.addEventListener('pointerup', e => {
+      if (down !== e.pointerId) return;
+      down = null;
+      const pt = p.pinching ? null : pointIn(p, e);
+      if (e.pointerType === 'touch') { hover = null; drawGhost(p, null); }
+      if (!pt) return;
+      p.paws.push({
+        type: tool.paw, color: tool.color, nx: pt.nx, ny: pt.ny, size: tool.size / 100,
+        rot: tool.angle * Math.PI / 180 + (tool.tilt ? (Math.random() - 0.5) * 0.35 : 0),
+      });
+      render(p);
+      speak(p, tool.paw, pt.nx, pt.ny);
+      if (e.pointerType === 'touch') drawGhost(p, null);
+    });
+  }
+
+  /* Taps on the mat itself (outside any picture) never stamp. */
+  bench.addEventListener('pointerdown', e => {
+    if (e.target === bench || e.target === empty || e.target.closest('.empty')) {
+      if (pics.length) toast('Paw prints only go inside a picture.');
+      else fileInput.click();
+    }
+  });
+
+  /* ---------- Upload ---------- */
+  uploadBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => { loadFiles(fileInput.files); fileInput.value = ''; });
+
+  function loadFiles(list) {
+    const files = Array.from(list || []).filter(f => f.type.startsWith('image/'));
+    if (!files.length) { toast('Choose an image file (JPG, PNG, WebP, GIF).'); return; }
+    const room = MAX_PICS - pics.length;
+    if (room <= 0) { toast('You already have 5 pictures. Remove one first.'); return; }
+    if (files.length > room) toast('Only ' + room + ' more picture' + (room > 1 ? 's' : '') + ' fit. Added the first ' + room + '.');
+    for (const f of files.slice(0, room)) {
+      const url = URL.createObjectURL(f);
+      const img = new Image();
+      img.onload = () => addPicture(img, f.name);
+      img.onerror = () => { toast('Could not open ' + f.name + '.'); URL.revokeObjectURL(url); };
+      img.src = url;
+    }
+  }
+
+  bench.addEventListener('dragover', e => { e.preventDefault(); bench.classList.add('drop'); });
+  bench.addEventListener('dragleave', () => bench.classList.remove('drop'));
+  bench.addEventListener('drop', e => { e.preventDefault(); bench.classList.remove('drop'); loadFiles(e.dataTransfer.files); });
+
+  /* ---------- Download ---------- */
+  function fileBase(name) {
+    return (name.replace(/\.[^.]+$/, '').replace(/[^\w\- ]+/g, '').trim() || 'picture').slice(0, 80);
+  }
+  function download(p) {
+    render(p);
+    p.canvas.toBlob(async blob => {
+      if (!blob) { toast('Could not create the image.'); return; }
+      const filename = fileBase(p.name) + '-pawprints.png';
+      if (downloads) {
+        try { await downloads.save({ filename, data: blob }); toast('Saved ' + filename); }
+        catch (err) {
+          const code = err && err.code;
+          if (code === 'declined') toast('Download cancelled.');
+          else if (code === 'rate_limited') toast('A download is already waiting. Try again in a moment.');
+          else if (code === 'host_unavailable') toast('This app can’t save files. Open the page in a browser to save.');
+          else toast('Download isn’t available here.');
+        }
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = filename;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }, 'image/png');
+  }
+
+  window.addEventListener('resize', () => { for (const p of pics) layout(p); });
+
+  /* ---------- Sample picture so the mat starts in a working state ---------- */
+  function sampleScene() {
+    const c = document.createElement('canvas'); c.width = 1200; c.height = 800;
+    const g = c.getContext('2d');
+    const sky = g.createLinearGradient(0, 0, 0, 420);
+    sky.addColorStop(0, '#9cc3e6'); sky.addColorStop(1, '#dbe9f5');
+    g.fillStyle = sky; g.fillRect(0, 0, 1200, 800);
+    g.fillStyle = '#c9d8e6';
+    g.beginPath(); g.moveTo(0, 380); g.quadraticCurveTo(300, 300, 620, 370); g.quadraticCurveTo(900, 430, 1200, 340); g.lineTo(1200, 800); g.lineTo(0, 800); g.fill();
+    for (const [x, s] of [[140, 1], [230, .75], [980, 1.1], [1080, .8]]) {
+      g.fillStyle = '#2f5a48';
+      for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x, 210 * s + 40 + i * 50 * s + (1 - s) * 200); g.lineTo(x - (50 + i * 22) * s, 300 * s + 40 + i * 50 * s + (1 - s) * 200); g.lineTo(x + (50 + i * 22) * s, 300 * s + 40 + i * 50 * s + (1 - s) * 200); g.fill(); }
+    }
+    const snow = g.createLinearGradient(0, 430, 0, 800);
+    snow.addColorStop(0, '#f4f8fb'); snow.addColorStop(1, '#e3ecf3');
+    g.fillStyle = snow;
+    g.beginPath(); g.moveTo(0, 470); g.quadraticCurveTo(600, 400, 1200, 480); g.lineTo(1200, 800); g.lineTo(0, 800); g.fill();
+    return c;
+  }
+
+  refreshTool();
+  const sample = addPicture(sampleScene(), 'Snowy yard (sample)');
+  const trail = [[0.22, 0.9, 0.2], [0.33, 0.8, -0.1], [0.45, 0.86, 0.15], [0.57, 0.74, -0.2], [0.68, 0.79, 0.1]];
+  for (const [nx, ny, rot] of trail) sample.paws.push({ type: 'dog', color: '#7a4a2b', nx, ny, size: 0.09, rot: rot + 1.2 });
+  render(sample);
+})();
+</script>
+
+</body>
+</html>
