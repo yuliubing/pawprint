@@ -48,6 +48,7 @@
   }
 
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     background: var(--bg); color: var(--ink);
     font-family: var(--font-body); font-size: 15px; line-height: 1.45;
@@ -184,6 +185,11 @@
   .stage { position: relative; line-height: 0; border-radius: 0 0 8px 8px; overflow: hidden; }
   .stage canvas { display: block; width: 100%; height: 100%; }
   .stage .ghost { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+  body.erasing .stage .ghost { cursor: none; }
+  .seg.two { grid-template-columns: repeat(2, 1fr); }
+  .inks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .inks .paw-btn canvas { width: 38px; height: 38px; }
+  .pic-bar button.icon { font-size: 1rem; padding: 2px 7px; }
   .stage, .stage canvas, .bench { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   /* Resize handles: four corners on desktop (shown on hover / when selected), one big dot on touch. */
   .grip {
@@ -257,6 +263,27 @@
       </div>
 
       <div class="group">
+        <div class="label"><span>Tool</span><output class="desk-only">P / T / E keys</output></div>
+        <div class="seg" id="modeSeg" role="group" aria-label="Tool">
+          <button type="button" data-mode="stamp" aria-pressed="true">Stamp</button>
+          <button type="button" data-mode="trail" aria-pressed="false">Trail</button>
+          <button type="button" data-mode="erase" aria-pressed="false">Erase</button>
+        </div>
+        <div class="group" id="trailOpts" hidden>
+          <div class="label"><span>Stride</span><output id="strideOut">1.6×</output></div>
+          <input id="stride" type="range" min="0.8" max="3" step="0.1" value="1.6" aria-label="Distance between prints, in paw lengths">
+          <div class="label"><span>Track width</span><output id="gaitOut">0.6×</output></div>
+          <input id="gait" type="range" min="0" max="1.5" step="0.1" value="0.6" aria-label="Distance between left and right prints, in paw widths">
+          <p class="hint">Drag across a picture to lay a walking trail. Prints alternate left and right and point the way you drag.</p>
+        </div>
+        <div class="group" id="eraseOpts" hidden>
+          <div class="label"><span>Eraser size</span><output id="eraserOut">16 px</output></div>
+          <input id="eraser" type="range" min="6" max="60" value="16" aria-label="Eraser size in pixels">
+          <p class="hint">Click or drag over paw prints to rub them out. Any print the circle touches is removed. Undo brings them back.</p>
+        </div>
+      </div>
+
+      <div class="group">
         <div class="label"><span>Paw</span><output id="pawName">Dog</output></div>
         <div class="paws" id="paws" role="group" aria-label="Choose an animal paw"></div>
         <label class="check"><input id="sounds" type="checkbox" checked> Play animal sounds</label>
@@ -269,6 +296,13 @@
             <input id="customColor" type="color" value="#8a4fff" aria-label="Pick any color">
           </label>
         </div>
+      </div>
+
+      <div class="group">
+        <div class="label"><span>Ink</span><output id="inkName">Solid</output></div>
+        <div class="inks" id="inks" role="group" aria-label="Choose an ink effect"></div>
+        <div class="label"><span>Ink strength</span><output id="alphaOut">95%</output></div>
+        <input id="alpha" type="range" min="20" max="100" step="5" value="95" aria-label="Ink strength, percent">
       </div>
 
       <div class="group">
@@ -293,7 +327,7 @@
       <div class="group">
         <div class="label"><span>Combine</span><output id="combineCount">0 chosen</output></div>
         <div class="combine-list" id="combineList"></div>
-        <div class="seg" role="group" aria-label="Background behind the pictures">
+        <div class="seg" id="bgSeg" role="group" aria-label="Background behind the pictures">
           <button type="button" data-bg="#ffffff" aria-pressed="true">White</button>
           <button type="button" data-bg="#1f1a17" aria-pressed="false">Black</button>
           <button type="button" data-bg="" aria-pressed="false">Clear</button>
@@ -326,7 +360,7 @@
   const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const COARSE = window.matchMedia && matchMedia('(pointer: coarse)').matches;
   const MAX_DIM = IOS ? 2048 : 3200; // longest side kept for the saved image; lower on iPad/iPhone to stay within Safari's canvas memory
-  const MIN_W = COARSE ? 280 : 120;  // smallest picture width, wide enough for the finger-sized buttons
+  const MIN_W = COARSE ? 320 : 150;  // smallest picture width, wide enough for the finger-sized buttons
   const bench = document.getElementById('bench');
   const empty = document.getElementById('empty');
   const fileInput = document.getElementById('fileInput');
@@ -581,19 +615,160 @@
     setTimeout(() => b.remove(), 1300);
   }
 
-  function drawPaw(ctx, type, x, y, size, rot, color) {
+  function drawPaw(ctx, type, x, y, size, rot, color, flip) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
-    ctx.scale(size, size);
+    ctx.scale(flip ? -size : size, size);
     ctx.fillStyle = color; ctx.strokeStyle = color;
     PAWS[type].draw(ctx);
     ctx.restore();
   }
 
+  /* ---------- Ink effects ----------
+     Each print is drawn once into a small offscreen canvas with its texture, then stamped (rotated) onto the picture.
+     Textures come from a seeded random generator, so a print looks the same every time the picture is redrawn. */
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function dots(c, r, n, spread, rMin, rMax, style) {
+    for (let i = 0; i < n; i++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * spread;
+      if (style) c.fillStyle = typeof style === 'function' ? style(r) : style;
+      c.beginPath(); c.arc(Math.cos(a) * d, Math.sin(a) * d, rMin + r() * (rMax - rMin), 0, Math.PI * 2); c.fill();
+    }
+  }
+  function softHole(c, x, y, rad, strength) {
+    const g = c.createRadialGradient(x, y, 0, x, y, rad);
+    g.addColorStop(0, 'rgba(0,0,0,' + strength + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, rad, 0, Math.PI * 2); c.fill();
+  }
+  const INKS = {
+    solid: { name: 'Solid', make(c, shape) { shape(); } },
+    stamp: { name: 'Stamp', make(c, shape, px, r) {
+      shape();
+      c.globalCompositeOperation = 'destination-out';
+      dots(c, r, 260, px * 0.5, px * 0.004, px * 0.02, () => 'rgba(0,0,0,' + (0.3 + r() * 0.7).toFixed(2) + ')');
+      for (let i = 0; i < 4; i++) softHole(c, (r() - 0.5) * px * 0.6, (r() - 0.5) * px * 0.6, px * (0.12 + r() * 0.2), 0.35);
+    }},
+    water: { name: 'Water', make(c, shape, px, r) {
+      for (let i = 0; i < 5; i++) {
+        c.save();
+        c.translate((r() - 0.5) * px * 0.05, (r() - 0.5) * px * 0.05);
+        const k = 0.95 + r() * 0.1; c.scale(k, k);
+        c.globalAlpha = 0.3; shape(); c.restore();
+      }
+      c.globalCompositeOperation = 'destination-out';
+      softHole(c, (r() - 0.5) * px * 0.1, (r() - 0.5) * px * 0.1, px * 0.45, 0.45);
+    }},
+    mud: { name: 'Mud', make(c, shape, px, r, color) {
+      shape();
+      c.globalCompositeOperation = 'source-atop';
+      dots(c, r, 26, px * 0.5, px * 0.03, px * 0.1, 'rgba(45,28,12,.32)');
+      dots(c, r, 10, px * 0.5, px * 0.03, px * 0.08, 'rgba(255,255,255,.12)');
+      c.globalCompositeOperation = 'destination-out';
+      dots(c, r, 80, px * 0.5, px * 0.003, px * 0.012, 'rgba(0,0,0,.8)');
+      c.globalCompositeOperation = 'source-over';
+      c.fillStyle = color;
+      for (let i = 0; i < 16; i++) {
+        const a = r() * Math.PI * 2, d = px * (0.42 + r() * 0.3);
+        c.beginPath(); c.arc(Math.cos(a) * d, Math.sin(a) * d, px * (0.006 + r() * 0.022), 0, Math.PI * 2); c.fill();
+      }
+    }},
+    glitter: { name: 'Glitter', make(c, shape, px, r) {
+      shape();
+      c.globalCompositeOperation = 'source-atop';
+      dots(c, r, 70, px * 0.5, px * 0.01, px * 0.04, () => r() < 0.5 ? 'rgba(0,0,0,.18)' : 'rgba(255,255,255,.25)');
+      dots(c, r, 200, px * 0.5, px * 0.003, px * 0.011, () => r() < 0.7 ? 'rgba(255,255,255,' + (0.5 + r() * 0.5).toFixed(2) + ')' : 'rgba(255,233,168,.95)');
+      c.globalCompositeOperation = 'source-over';
+      c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineCap = 'round';
+      for (let i = 0; i < 5; i++) {
+        const x = (r() - 0.5) * px * 0.7, y = (r() - 0.5) * px * 0.7, s = px * (0.03 + r() * 0.04);
+        c.lineWidth = Math.max(1, px * 0.008);
+        c.beginPath(); c.moveTo(x - s, y); c.lineTo(x + s, y); c.moveTo(x, y - s); c.lineTo(x, y + s); c.stroke();
+      }
+    }},
+  };
+
+  // Offscreen print cache (by look and pixel size, a few texture variants each), capped by total pixels.
+  const inkCache = new Map();
+  let inkCachePx = 0;
+  const INK_CACHE_MAX = IOS ? 12e6 : 40e6;
+  function inkSprite(type, ink, color, px, flip, seed) {
+    px = Math.max(2, Math.round(px));
+    const variant = ink === 'solid' ? 0 : seed % 6;
+    const key = type + '|' + ink + '|' + color + '|' + px + '|' + (flip ? 1 : 0) + '|' + variant;
+    let hit = inkCache.get(key);
+    if (hit) { inkCache.delete(key); inkCache.set(key, hit); return hit; }
+    const S = Math.ceil(px * 1.6) + 4;
+    const cv = document.createElement('canvas'); cv.width = cv.height = S;
+    const c = cv.getContext('2d');
+    c.translate(S / 2, S / 2);
+    const shape = () => { c.save(); c.scale(flip ? -px : px, px); c.fillStyle = c.strokeStyle = color; PAWS[type].draw(c); c.restore(); };
+    (INKS[ink] || INKS.solid).make(c, shape, px, rng(variant * 7919 + px), color);
+    inkCache.set(key, cv); inkCachePx += S * S;
+    while (inkCachePx > INK_CACHE_MAX && inkCache.size > 1) {
+      const [k, old] = inkCache.entries().next().value;
+      inkCache.delete(k); inkCachePx -= old.width * old.height; old.width = old.height = 0;
+    }
+    return cv;
+  }
+  function drawPrint(ctx, s, x, y, px) {
+    if (px < 1) return;
+    const sp = inkSprite(s.type, s.ink || 'solid', s.color, px, s.flip, s.seed || 0);
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(s.rot);
+    ctx.globalAlpha *= (s.alpha == null ? 0.93 : s.alpha);
+    ctx.drawImage(sp, -sp.width / 2, -sp.height / 2);
+    ctx.restore();
+  }
+  function newPrint(extra) {
+    return Object.assign({ type: tool.paw, color: tool.color, size: tool.size / 100, ink: tool.ink, alpha: tool.alpha, seed: (Math.random() * 1e9) | 0 }, extra);
+  }
+
   /* ---------- Tool state ---------- */
   const COLORS = [['#1f1a17', 'Ink black'], ['#7a4a2b', 'Muddy brown'], ['#e2366b', 'Pink'], ['#f0a020', 'Gold'], ['#2f9e5b', 'Green'], ['#2f5bea', 'Blue'], ['#ffffff', 'White']];
-  const tool = { paw: 'dog', color: COLORS[0][0], size: 12, tilt: true, angle: 0 };
+  const tool = { paw: 'dog', color: COLORS[0][0], size: 12, tilt: true, angle: 0, mode: 'stamp', eraser: 16, ink: 'solid', alpha: 0.95, stride: 1.6, gait: 0.6 };
+
+  /* ---------- Stamp / Trail / Erase mode ---------- */
+  const modeBtns = document.querySelectorAll('#modeSeg button');
+  const eraseOpts = document.getElementById('eraseOpts');
+  const trailOpts = document.getElementById('trailOpts');
+  function setMode(mode) {
+    tool.mode = mode;
+    for (const b of modeBtns) b.setAttribute('aria-pressed', b.dataset.mode === mode);
+    eraseOpts.hidden = mode !== 'erase';
+    trailOpts.hidden = mode !== 'trail';
+    document.body.classList.toggle('erasing', mode === 'erase');
+    if (hover) drawGhost(hover.p, hover.pt);
+  }
+  for (const b of modeBtns) b.addEventListener('click', () => setMode(b.dataset.mode));
+  const eraserIn = document.getElementById('eraser');
+  eraserIn.addEventListener('input', () => {
+    tool.eraser = +eraserIn.value;
+    document.getElementById('eraserOut').textContent = tool.eraser + ' px';
+    if (hover) drawGhost(hover.p, hover.pt);
+  });
+
+  const strideIn = document.getElementById('stride'), gaitIn = document.getElementById('gait');
+  strideIn.addEventListener('input', () => { tool.stride = +strideIn.value; document.getElementById('strideOut').textContent = tool.stride.toFixed(1) + '×'; });
+  gaitIn.addEventListener('input', () => { tool.gait = +gaitIn.value; document.getElementById('gaitOut').textContent = tool.gait.toFixed(1) + '×'; });
+
+  const inksEl = document.getElementById('inks');
+  const inkButtons = {};
+  for (const key of Object.keys(INKS)) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'paw-btn'; b.title = INKS[key].name + ' ink';
+    const cv = document.createElement('canvas'); cv.width = cv.height = 76;
+    const lab = document.createElement('span'); lab.textContent = INKS[key].name;
+    b.append(cv, lab);
+    b.addEventListener('click', () => { tool.ink = key; refreshTool(); if (hover) drawGhost(hover.p, hover.pt); });
+    inksEl.append(b);
+    inkButtons[key] = { b, cv };
+  }
+  const alphaIn = document.getElementById('alpha');
+  alphaIn.addEventListener('input', () => { tool.alpha = +alphaIn.value / 100; refreshTool(); });
 
   const pawsEl = document.getElementById('paws');
   const pawButtons = {};
@@ -653,6 +828,16 @@
       c.clearRect(0, 0, cv.width, cv.height);
       drawPaw(c, key, 34, 34, 50, iconRot, iconColor);
     }
+    document.getElementById('inkName').textContent = INKS[tool.ink].name;
+    document.getElementById('alphaOut').textContent = Math.round(tool.alpha * 100) + '%';
+    for (const [key, { b, cv }] of Object.entries(inkButtons)) {
+      b.setAttribute('aria-pressed', key === tool.ink);
+      const c = cv.getContext('2d');
+      c.clearRect(0, 0, cv.width, cv.height);
+      c.globalAlpha = tool.alpha;
+      drawPrint(c, { type: tool.paw, ink: key, color: iconColor, rot: 0, seed: 3 }, 38, 38, 46);
+      c.globalAlpha = 1;
+    }
     let matched = false;
     for (const [b, hex] of swatchBtns) { const on = hex === tool.color; matched ||= on; b.setAttribute('aria-pressed', on); }
     customWrap.classList.toggle('on', !matched);
@@ -685,10 +870,10 @@
   let combineBg = '#ffffff';
   const unchecked = new WeakSet();
 
-  for (const b of document.querySelectorAll('.seg button')) {
+  for (const b of document.querySelectorAll('#bgSeg button')) {
     b.addEventListener('click', () => {
       combineBg = b.dataset.bg;
-      for (const o of document.querySelectorAll('.seg button')) o.setAttribute('aria-pressed', o === b);
+      for (const o of document.querySelectorAll('#bgSeg button')) o.setAttribute('aria-pressed', o === b);
     });
   }
 
@@ -783,8 +968,7 @@
     c.drawImage(p.src, 0, 0, p.w, p.h);
     const m = Math.min(p.w, p.h);
     for (const s of p.paws) {
-      c.globalAlpha = 0.93;
-      drawPaw(c, s.type, s.nx * p.w, s.ny * p.h, s.size * m, s.rot, s.color);
+      drawPrint(c, s, s.nx * p.w, s.ny * p.h, s.size * m);
     }
     c.globalAlpha = 1;
   }
@@ -794,16 +978,17 @@
     if (pics.length >= MAX_PICS) { toast('You can have up to 5 pictures. Remove one to add another.'); return; }
     const nw = src.naturalWidth || src.width, nh = src.naturalHeight || src.height;
     const k = Math.min(1, MAX_DIM / Math.max(nw, nh));
-    const p = { src, name, w: Math.round(nw * k), h: Math.round(nh * k), paws: [] };
+    const p = { src, name, w: Math.round(nw * k), h: Math.round(nh * k), paws: [], undo: [], redo: [] };
 
     const el = document.createElement('div'); el.className = 'pic';
     const bar = document.createElement('div'); bar.className = 'pic-bar'; bar.title = 'Drag to move';
     const nm = document.createElement('span'); nm.className = 'pic-name'; nm.textContent = name;
-    const undo = mkBtn('Undo', 'Remove the last paw print');
-    const clear = mkBtn('Clear', 'Remove all paw prints');
+    const undo = mkBtn('↶', 'Undo (Ctrl/⌘+Z)'); undo.classList.add('icon'); undo.setAttribute('aria-label', 'Undo');
+    const redo = mkBtn('↷', 'Redo (Ctrl/⌘+Shift+Z)'); redo.classList.add('icon'); redo.setAttribute('aria-label', 'Redo');
+    const clear = mkBtn('Clear', 'Erase all paw prints on this picture');
     const save = mkBtn('Save', 'Download this picture with its paw prints'); save.classList.add('save');
     const del = mkBtn('✕', 'Remove this picture'); del.classList.add('del'); del.setAttribute('aria-label', 'Remove picture');
-    bar.append(nm, undo, clear);
+    bar.append(nm, undo, redo, clear);
     if (opts.parts) {
       p.parts = opts.parts;
       const sp = mkBtn('Split', 'Take this back apart into the original pictures');
@@ -833,8 +1018,13 @@
     pics.push(p);
     layout(p); render(p); select(p); updateCount();
 
-    undo.addEventListener('click', () => { if (p.paws.pop()) render(p); else toast('No paw prints to undo.'); });
-    clear.addEventListener('click', () => { if (p.paws.length) { p.paws = []; render(p); toast('Paw prints cleared.'); } });
+    undo.addEventListener('click', () => undoPic(p));
+    redo.addEventListener('click', () => redoPic(p));
+    clear.addEventListener('click', () => {
+      if (!p.paws.length) { toast('No paw prints to erase.'); return; }
+      snapshot(p); p.paws = []; render(p);
+      toast('All paw prints erased. Press Undo to bring them back.');
+    });
     save.addEventListener('click', () => download(p));
     del.addEventListener('click', () => {
       pics.splice(pics.indexOf(p), 1); el.remove();
@@ -972,11 +1162,64 @@
     }, { passive: false });
   }
 
-  // + / − keys resize the selected picture.
+  /* ---------- Undo / redo (each picture keeps its own history) ---------- */
+  function snapshot(p) {
+    p.undo.push(p.paws.slice());
+    if (p.undo.length > 200) p.undo.shift();
+    p.redo = [];
+  }
+  function undoPic(p) {
+    if (!p.undo.length) { toast('Nothing to undo.'); return; }
+    p.redo.push(p.paws.slice()); p.paws = p.undo.pop(); render(p);
+  }
+  function redoPic(p) {
+    if (!p.redo.length) { toast('Nothing to redo.'); return; }
+    p.undo.push(p.paws.slice()); p.paws = p.redo.pop(); render(p);
+  }
+
+  /* ---------- Eraser ---------- */
+  function eraserRadius() { return tool.eraser / 2; } // in screen px
+  // Paws (indices) the eraser circle at pt touches, measured in screen px.
+  function pawsUnder(p, pt) {
+    const W = p.dispW, H = p.dispW * p.h / p.w, m = Math.min(W, H), er = eraserRadius();
+    const hits = [];
+    p.paws.forEach((s, i) => {
+      const r = s.size * m * 0.42;
+      if (Math.hypot(pt.nx * W - s.nx * W, pt.ny * H - s.ny * H) <= r + er) hits.push(i);
+    });
+    return hits;
+  }
+  function eraseAt(p, pt) {
+    const hits = pawsUnder(p, pt);
+    if (!hits.length) return 0;
+    const gone = new Set(hits);
+    p.paws = p.paws.filter((_, i) => !gone.has(i));
+    render(p);
+    return hits.length;
+  }
+  function poof() {
+    if (!soundsOn()) return;
+    const a = audio(); if (!a) return;
+    try { noise(a, { dur: 0.12, gain: 0.08, filter: { type: 'bandpass', freq: [[0, 3000], [0.12, 1200]], Q: 1 } }); } catch (e) {}
+  }
+
+  /* ---------- Keyboard ---------- */
   document.addEventListener('keydown', e => {
-    if (!selected || !selected.el.isConnected || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target.closest && e.target.closest('input, textarea, select')) return;
-    const k = e.key;
+    if (e.target.closest && e.target.closest('input[type="text"], input[type="color"], textarea, select')) return;
+    const k = e.key.toLowerCase();
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.altKey && (k === 'z' || k === 'y')) {
+      if (!selected || !selected.el.isConnected) return;
+      e.preventDefault();
+      if (k === 'y' || e.shiftKey) redoPic(selected); else undoPic(selected);
+      return;
+    }
+    if (mod || e.altKey) return;
+    if (e.target.closest && e.target.closest('input')) return;
+    if (k === 'e') { setMode('erase'); return; }
+    if (k === 't') { setMode('trail'); return; }
+    if (k === 'p' || k === 'escape') { setMode('stamp'); return; }
+    if (!selected || !selected.el.isConnected) return;
     if (k === '+' || k === '=') { e.preventDefault(); resizeAround(selected, selected.dispW * 1.1, 0.5, 0.5); }
     else if (k === '-' || k === '_') { e.preventDefault(); resizeAround(selected, selected.dispW / 1.1, 0.5, 0.5); }
   });
@@ -992,23 +1235,93 @@
     const g = p.gctx, W = p.ghost.width, H = p.ghost.height;
     g.clearRect(0, 0, W, H);
     if (!pt) return;
-    g.globalAlpha = 0.5;
-    drawPaw(g, tool.paw, pt.nx * W, pt.ny * H, tool.size / 100 * Math.min(W, H), tool.angle * Math.PI / 180, tool.color);
+    if (tool.mode === 'erase') {
+      const k = W / p.dispW, m = Math.min(W, H);
+      // Highlight the prints that would be erased.
+      g.save(); g.setLineDash([4 * k, 3 * k]); g.lineWidth = 2 * k; g.strokeStyle = '#ff3b30';
+      for (const i of pawsUnder(p, pt)) {
+        const s = p.paws[i];
+        g.beginPath(); g.arc(s.nx * W, s.ny * H, s.size * m * 0.5, 0, Math.PI * 2); g.stroke();
+      }
+      g.restore();
+      // The eraser circle, drawn dark-on-light so it shows on any photo.
+      const r = eraserRadius() * k;
+      g.beginPath(); g.arc(pt.nx * W, pt.ny * H, r, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(255,255,255,.35)'; g.fill();
+      g.lineWidth = 3 * k; g.strokeStyle = 'rgba(0,0,0,.6)'; g.stroke();
+      g.lineWidth = 1.5 * k; g.strokeStyle = '#fff'; g.stroke();
+      return;
+    }
+    g.globalAlpha = 0.55;
+    const rot = tool.mode === 'trail' ? 0 : tool.angle * Math.PI / 180;
+    drawPrint(g, { type: tool.paw, ink: tool.ink, color: tool.color, alpha: tool.alpha, rot, seed: 1 }, pt.nx * W, pt.ny * H, tool.size / 100 * Math.min(W, H));
     g.globalAlpha = 1;
   }
 
+  function rawPt(p, e) {
+    const r = p.ghost.getBoundingClientRect();
+    return { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height };
+  }
+
   function wireStamp(p) {
-    // Press, slide to aim (the preview follows), release inside the picture to stamp.
-    let down = null;
+    // Stamp: press, slide to aim (the preview follows), release inside the picture to stamp.
+    // Trail: press and drag; prints are laid along the path, alternating left/right. One undo step per stroke.
+    // Erase: press and drag; every print the eraser touches is removed. One undo step per stroke.
+    let down = null, strokeMode = null, changed = 0, trail = null;
+
+    function trailStart(pt) {
+      trail = { prev: pt, carry: -1, side: 1, dir: null, lastSound: 0 };
+    }
+    function trailMove(raw) {
+      const W = p.dispW, H = p.dispW * p.h / p.w, m = Math.min(W, H);
+      const paw = tool.size / 100 * m;               // paw length on screen
+      const stride = paw * tool.stride, gait = paw * tool.gait / 2;
+      let x0 = trail.prev.nx * W, y0 = trail.prev.ny * H;
+      const x1 = raw.nx * W, y1 = raw.ny * H;
+      let seg = Math.hypot(x1 - x0, y1 - y0);
+      if (seg < 1) return;
+      let ux = (x1 - x0) / seg, uy = (y1 - y0) / seg;
+      // Smooth the heading so a shaky hand still gives a tidy trail.
+      if (trail.dir) {
+        const sx = trail.dir.x * 0.6 + ux * 0.4, sy = trail.dir.y * 0.6 + uy * 0.4, l = Math.hypot(sx, sy) || 1;
+        trail.dir = { x: sx / l, y: sy / l };
+      } else trail.dir = { x: ux, y: uy };
+      const dx = trail.dir.x, dy = trail.dir.y;
+      if (trail.carry < 0) trail.carry = stride; // first print goes down as soon as there is a direction
+      let added = 0;
+      while (trail.carry + seg >= stride) {
+        const need = stride - trail.carry;
+        x0 += ux * need; y0 += uy * need; seg -= need; trail.carry = 0;
+        // Offset to the left or right of the path, and point the paw the way we're walking.
+        const px = x0 - dy * gait * trail.side, py = y0 + dx * gait * trail.side;
+        const nx = px / W, ny = py / H;
+        if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
+          const rot = Math.atan2(dy, dx) + Math.PI / 2 + (tool.tilt ? (Math.random() - 0.5) * 0.2 : 0);
+          p.paws.push(newPrint({ nx, ny, rot, flip: trail.side < 0 }));
+          added++;
+          const now = performance.now();
+          if (now - trail.lastSound > 900) { trail.lastSound = now; speak(p, tool.paw, nx, ny); }
+        }
+        trail.side = -trail.side;
+      }
+      trail.carry += seg;
+      trail.prev = raw;
+      if (added) { changed += added; render(p); }
+    }
+
     p.ghost.addEventListener('pointermove', e => {
       if (p.pinching) return;
       if (e.pointerType === 'touch' && down !== e.pointerId) return;
       const pt = pointIn(p, e);
       hover = pt ? { p, pt } : null;
-      drawGhost(p, pt);
+      if (down === e.pointerId) {
+        if (strokeMode === 'erase' && pt) { const n = eraseAt(p, pt); if (n) { changed += n; poof(); } }
+        if (strokeMode === 'trail') trailMove(rawPt(p, e));
+      }
+      drawGhost(p, strokeMode === 'trail' && down !== null ? null : pt);
     });
     p.ghost.addEventListener('pointerleave', () => { if (down === null) { hover = null; drawGhost(p, null); } });
-    p.ghost.addEventListener('pointercancel', () => { down = null; hover = null; drawGhost(p, null); });
+    p.ghost.addEventListener('pointercancel', () => { finish(); hover = null; drawGhost(p, null); });
     p.ghost.addEventListener('wheel', e => {
       if (!e.shiftKey) return;
       e.preventDefault();
@@ -1017,25 +1330,47 @@
     }, { passive: false });
     p.ghost.addEventListener('pointerdown', e => {
       if (p.pinching || down !== null) return;
-      down = e.pointerId;
+      down = e.pointerId; strokeMode = tool.mode; changed = 0;
       try { p.ghost.setPointerCapture(e.pointerId); } catch (err) {}
       const pt = pointIn(p, e);
       hover = pt ? { p, pt } : null;
-      drawGhost(p, pt);
+      if (strokeMode === 'erase') {
+        snapshot(p);
+        if (pt) { changed = eraseAt(p, pt); if (changed) poof(); }
+      } else if (strokeMode === 'trail') {
+        snapshot(p);
+        trailStart(pt || rawPt(p, e));
+      }
+      drawGhost(p, strokeMode === 'trail' ? null : pt);
     });
+    // Ends an erase or trail stroke; drops the undo step if nothing changed.
+    function finish() {
+      if (down === null) return false;
+      down = null;
+      const m = strokeMode; strokeMode = null; trail = null;
+      if (m === 'erase' || m === 'trail') {
+        if (!changed) p.undo.pop();
+        else if (m === 'erase' && !p.paws.length) toast('All paw prints erased. Undo brings them back.');
+        return true;
+      }
+      return false;
+    }
     p.ghost.addEventListener('pointerup', e => {
       if (down !== e.pointerId) return;
-      down = null;
-      const pt = p.pinching ? null : pointIn(p, e);
+      const wasStamp = strokeMode === 'stamp';
+      const handled = finish();
       if (e.pointerType === 'touch') { hover = null; drawGhost(p, null); }
+      if (handled || !wasStamp) return;
+      const pt = p.pinching ? null : pointIn(p, e);
       if (!pt) return;
-      p.paws.push({
-        type: tool.paw, color: tool.color, nx: pt.nx, ny: pt.ny, size: tool.size / 100,
+      snapshot(p);
+      p.paws.push(newPrint({
+        nx: pt.nx, ny: pt.ny,
         rot: tool.angle * Math.PI / 180 + (tool.tilt ? (Math.random() - 0.5) * 0.35 : 0),
-      });
+      }));
       render(p);
       speak(p, tool.paw, pt.nx, pt.ny);
-      if (e.pointerType === 'touch') drawGhost(p, null);
+      if (e.pointerType !== 'touch') drawGhost(p, pt);
     });
   }
 
